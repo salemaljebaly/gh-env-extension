@@ -12,8 +12,7 @@
     "dev": "pnpm build:content && pnpm build:sw && pnpm build:popup",
     "test": "vitest run",
     "test:watch": "vitest",
-    "clean": "rm -rf dist",
-    "icons": "node scripts/generate-icons.mjs"
+    "clean": "rm -rf dist"
   },
   "dependencies": {
     "@heroui/react": "^2.6.11",

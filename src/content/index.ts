@@ -155,6 +155,11 @@ async function updateProgress(queue: UploadQueue, result: 'failed' | 'skipped'):
   await sessionSet({ envseeder_progress: progress });
 }
 
+const SVG_LEAF = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3fb950" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:4px"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`;
+const SVG_CHECK = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:3px"><polyline points="20 6 9 17 4 12"/></svg>`;
+const SVG_SKIP = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:3px"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>`;
+const SVG_X = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:3px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+
 function showProgressBanner(current: number, total: number, key: string): void {
   // Remove previous banner if any
   document.getElementById('envseeder-progress-banner')?.remove();
@@ -166,7 +171,7 @@ function showProgressBanner(current: number, total: number, key: string): void {
     top: '16px',
     right: '16px',
     zIndex: '99999',
-    padding: '12px 18px',
+    padding: '12px 16px',
     background: '#161b22',
     border: '1px solid #1f6feb',
     borderRadius: '8px',
@@ -174,10 +179,15 @@ function showProgressBanner(current: number, total: number, key: string): void {
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     fontSize: '13px',
     boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
   });
   banner.innerHTML = `
-    🌱 <strong>EnvSeeder</strong> — uploading ${current}/${total}<br>
-    <span style="color:#8b949e;font-family:monospace;font-size:12px">${key}</span>
+    <div style="display:flex;align-items:center;gap:6px;font-weight:600">
+      ${SVG_LEAF}<span>EnvSeeder</span><span style="color:#8b949e;font-weight:400">— uploading ${current}/${total}</span>
+    </div>
+    <div style="color:#8b949e;font-family:monospace;font-size:12px;padding-left:20px">${key}</div>
   `;
   document.body.appendChild(banner);
 }
@@ -186,26 +196,35 @@ function showCompletionBanner(progress: UploadProgress): void {
   const hasIssues = progress.failed > 0 || progress.skipped > 0;
   const banner = document.createElement('div');
   Object.assign(banner.style, {
-    padding: '12px 18px',
+    padding: '12px 16px',
     margin: '12px 0',
     borderRadius: '8px',
     border: `1px solid ${hasIssues ? '#f0883e' : '#238636'}`,
     background: hasIssues ? '#1c1107' : '#0b2a0f',
-    color: hasIssues ? '#f0883e' : '#3fb950',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    fontSize: '14px',
+    fontSize: '13px',
   });
 
-  const parts = [
-    `✅ ${progress.succeeded} uploaded`,
-    progress.skipped > 0 ? `⏭️ ${progress.skipped} skipped (already existed)` : '',
-    progress.failed > 0 ? `❌ ${progress.failed} failed` : '',
-  ].filter(Boolean).join(' · ');
+  const parts: string[] = [];
+  if (progress.succeeded > 0)
+    parts.push(`<span style="color:#3fb950">${SVG_CHECK}${progress.succeeded} uploaded</span>`);
+  if (progress.skipped > 0)
+    parts.push(`<span style="color:#8b949e">${SVG_SKIP}${progress.skipped} skipped</span>`);
+  if (progress.failed > 0)
+    parts.push(`<span style="color:#f85149">${SVG_X}${progress.failed} failed</span>`);
 
-  banner.innerHTML = `🌱 <strong>EnvSeeder</strong> — ${parts}`;
+  banner.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span style="display:flex;align-items:center;gap:5px;font-weight:600;color:#c9d1d9">${SVG_LEAF}EnvSeeder</span>
+      ${parts.join('<span style="color:#30363d">·</span>')}
+    </div>
+  `;
 
   if (progress.skipped > 0) {
-    banner.innerHTML += `<div style="font-size:12px;margin-top:4px;color:#8b949e">Skipped: ${progress.skippedKeys.join(', ')}</div>`;
+    banner.innerHTML += `<div style="font-size:12px;margin-top:6px;color:#8b949e;font-family:monospace">Skipped: ${progress.skippedKeys.join(', ')}</div>`;
+  }
+  if (progress.failed > 0 && progress.failedKeys.length > 0) {
+    banner.innerHTML += `<div style="font-size:12px;margin-top:4px;color:#f85149;font-family:monospace">Failed: ${progress.failedKeys.join(', ')}</div>`;
   }
 
   const container = document.querySelector('.js-secrets-list, main, [data-hpc]');

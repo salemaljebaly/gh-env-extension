@@ -37,7 +37,7 @@ function buildFAB(): HTMLDivElement {
 
   const btn = document.createElement('button');
   btn.id = 'envseeder-btn';
-  btn.textContent = '📤 Bulk Upload .env';
+  btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:6px"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>Bulk Upload .env`;
   Object.assign(btn.style, {
     padding: '10px 18px',
     fontSize: '14px',
@@ -87,8 +87,8 @@ function renderPanel(fab: HTMLElement): void {
 
   panel.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-      <strong style="font-size:16px">🌱 EnvSeeder — Bulk Upload</strong>
-      <button id="envseeder-close" style="background:none;border:none;color:#8b949e;cursor:pointer;font-size:18px;line-height:1">✕</button>
+      <strong style="font-size:16px;display:flex;align-items:center;gap:7px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3fb950" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>EnvSeeder — Bulk Upload</strong>
+      <button id="envseeder-close" style="background:none;border:none;color:#8b949e;cursor:pointer;padding:2px;display:flex;align-items:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
 
     <div id="envseeder-dropzone" style="
@@ -119,7 +119,7 @@ function renderPanel(fab: HTMLElement): void {
       <button id="envseeder-upload-btn" style="
         padding:6px 16px;border-radius:6px;border:none;
         background:#238636;color:#fff;cursor:pointer;font-size:13px;display:none;
-      ">⬆️ Upload All</button>
+      "><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:5px"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>Upload All</button>
     </div>
 
     <div id="envseeder-status" style="margin-top:12px;display:none"></div>
