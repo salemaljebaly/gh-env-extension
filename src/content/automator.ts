@@ -22,7 +22,6 @@ function setNativeValue(
   if (nativeSetter) {
     nativeSetter.call(el, value);
   } else {
-    // Fallback (should never happen in a modern browser)
     el.value = value;
   }
 
@@ -43,33 +42,116 @@ export async function fillAndSubmit(key: string, value: string): Promise<boolean
     return false;
   }
 
-  // Fill name
   nameInput.focus();
   setNativeValue(nameInput, key);
   await sleep(150);
 
-  // Fill value
   valueTextarea.focus();
   setNativeValue(valueTextarea, value);
-  await sleep(300); // give React time to re-enable the submit button
+  await sleep(300);
 
-  // Submit — find the form that owns the secret fields, then submit it
   return trySubmit(nameInput);
 }
 
+/**
+ * Fill and submit the GitHub "edit secret" form (value only — name is preset).
+ * Used when overwriting an existing secret via its /edit URL.
+ */
+export async function fillAndSubmitEdit(value: string): Promise<boolean> {
+  const valueTextarea = queryElement<HTMLTextAreaElement>(SELECTORS.secretValueTextarea);
+  if (!valueTextarea) {
+    console.log('[EnvSeeder] Value textarea not found on edit page');
+    return false;
+  }
+
+  valueTextarea.focus();
+  setNativeValue(valueTextarea, value);
+  await sleep(300);
+
+  const allButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'));
+  const saveBtn =
+    allButtons.find(b => {
+      const text = (b.textContent ?? '').trim().toLowerCase();
+      return text.includes('save') || text.includes('update');
+    }) ??
+    allButtons.find(b => b.type === 'submit' || b.getAttribute('data-type') === 'submit');
+
+  if (saveBtn) {
+    saveBtn.removeAttribute('disabled');
+    saveBtn.click();
+    console.log('[EnvSeeder] Edit form submitted:', saveBtn.textContent?.trim());
+    return true;
+  }
+
+  console.log('[EnvSeeder] No save/update button found on edit page');
+  return false;
+}
+
+/**
+ * Delete a specific secret by name from the secrets list page.
+ * Traverses up from the secret's <code> element to find the delete button,
+ * clicks it, then confirms the dialog that appears.
+ */
+export async function deleteSecretFromList(name: string): Promise<boolean> {
+  const codeEl = document.querySelector<HTMLElement>(
+    `code[data-testid="${CSS.escape(name)}-name"]`
+  );
+  if (!codeEl) {
+    console.log(`[EnvSeeder] Secret "${name}" not found in DOM`);
+    return false;
+  }
+
+  let container: Element | null = codeEl.parentElement;
+  while (container && container !== document.body) {
+    const btn = findDeleteButton(container);
+    if (btn) {
+      btn.click();
+      return waitAndConfirmDialog();
+    }
+    container = container.parentElement;
+  }
+
+  console.log(`[EnvSeeder] No delete button found for "${name}"`);
+  return false;
+}
+
+function findDeleteButton(container: Element): HTMLButtonElement | null {
+  const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('button'));
+  return (
+    buttons.find(b => {
+      const label = (b.getAttribute('aria-label') ?? '').toLowerCase();
+      const testId = (b.getAttribute('data-testid') ?? '').toLowerCase();
+      const text = (b.textContent ?? '').trim().toLowerCase();
+      return label.includes('delete') || testId.includes('delete') || text === 'delete';
+    }) ?? null
+  );
+}
+
+async function waitAndConfirmDialog(): Promise<boolean> {
+  for (let i = 0; i < 30; i++) {
+    const confirmBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="confirm-delete-button"]'
+    );
+    if (confirmBtn) {
+      await sleep(100);
+      confirmBtn.click();
+      await sleep(400);
+      return true;
+    }
+    await sleep(100);
+  }
+  console.log('[EnvSeeder] Confirmation dialog did not appear');
+  return false;
+}
+
 function trySubmit(nameInput: HTMLElement): boolean {
-  // Find the form that contains the name input — avoids accidentally
-  // submitting GitHub's search form or any other form on the page
   const form = nameInput.closest<HTMLFormElement>('form');
 
   if (form) {
-    // Strategy 1: find "Add secret" button inside this specific form
     const allButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('button'));
-    const addBtn = allButtons.find(
-      (b) => b.textContent?.trim().toLowerCase().includes('add secret')
-    ) ?? allButtons.find(
-      (b) => b.type === 'submit' || b.getAttribute('data-type') === 'submit'
-    );
+    const addBtn =
+      allButtons.find(b => b.textContent?.trim().toLowerCase().includes('add secret')) ??
+      allButtons.find(b => b.type === 'submit' || b.getAttribute('data-type') === 'submit');
 
     if (addBtn) {
       addBtn.removeAttribute('disabled');
@@ -78,7 +160,6 @@ function trySubmit(nameInput: HTMLElement): boolean {
       return true;
     }
 
-    // Strategy 2: requestSubmit() on the correct form
     try {
       form.requestSubmit();
       console.log('[EnvSeeder] submitted via form.requestSubmit()');
@@ -88,11 +169,8 @@ function trySubmit(nameInput: HTMLElement): boolean {
     }
   }
 
-  // Strategy 3: find "Add secret" button anywhere on the page by text
   const allButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'));
-  const addBtn = allButtons.find(
-    (b) => b.textContent?.trim().toLowerCase().includes('add secret')
-  );
+  const addBtn = allButtons.find(b => b.textContent?.trim().toLowerCase().includes('add secret'));
   if (addBtn) {
     addBtn.removeAttribute('disabled');
     addBtn.click();

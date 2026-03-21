@@ -72,3 +72,19 @@ export function queryElement<T extends HTMLElement>(selectors: string[]): T | nu
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+/**
+ * Reads all secret names currently visible on the secrets list page.
+ * GitHub renders each name as: <code data-testid="NAME-name">NAME</code>
+ */
+export function getExistingSecretNames(): string[] {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>('code[data-testid$="-name"]')
+  )
+    .map(el => el.textContent?.trim() ?? '')
+    .filter(Boolean);
+}
+
+export function isEditSecretPage(): boolean {
+  return /\/settings\/secrets\/actions\/[^/]+\/edit\/?$/.test(window.location.pathname);
+}

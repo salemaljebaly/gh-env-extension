@@ -28,6 +28,15 @@ export interface UploadQueue {
   repo: string;
   environment?: string;
   startedAt: number;
+  overwrite?: boolean;      // true = route existing secrets to /edit instead of skipping
+  existingKeys?: string[];  // secret names already on GitHub at upload start
+}
+
+// Queue for deleting existing secrets one by one
+export interface DeleteQueue {
+  names: string[];      // remaining secret names to delete
+  repo: string;
+  deletedCount: number; // successfully deleted so far
 }
 
 // Upload progress, kept in chrome.storage.session alongside the queue
@@ -49,7 +58,10 @@ export type MessageType =
   | 'CLEAR_QUEUE'
   | 'GET_PROGRESS'
   | 'UPDATE_PROGRESS'
-  | 'GET_TAB_INFO';
+  | 'GET_TAB_INFO'
+  | 'SESSION_GET'
+  | 'SESSION_SET'
+  | 'SESSION_REMOVE';
 
 export interface Message {
   type: MessageType;

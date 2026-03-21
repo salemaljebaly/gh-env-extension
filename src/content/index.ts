@@ -1,17 +1,20 @@
 /**
  * Content script entry point.
  *
- * Two behaviors depending on which GitHub page we're on:
+ * Behaviors depending on which GitHub page we're on:
  *
  * 1. Secrets LIST page  → inject "Bulk Upload" button + panel
- * 2. New Secret page    → if an upload queue exists, auto-fill and submit
+ *                          process delete queue if active
+ *                          continue upload queue if active
+ * 2. New Secret page    → auto-fill and submit the new-secret form
+ * 3. Edit Secret page   → auto-fill and submit the edit-secret form (overwrite mode)
  */
 
-import { isSecretsListPage, isNewSecretPage, sleep } from './github';
+import { isSecretsListPage, isNewSecretPage, isEditSecretPage, sleep } from './github';
 import { injectBulkUploadButton } from './injector';
-import { fillAndSubmit } from './automator';
+import { fillAndSubmit, fillAndSubmitEdit, deleteSecretFromList } from './automator';
 import { sessionGet, sessionRemove, sessionSet } from '@/lib/session';
-import type { UploadQueue, UploadProgress } from '@/types';
+import type { DeleteQueue, UploadQueue, UploadProgress } from '@/types';
 
 // Debounce init() — turbo:load and turbo:render can both fire for the same
 // navigation, which would cause double-processing and wrong counts.
@@ -30,22 +33,35 @@ async function init(): Promise<void> {
     await handleListPage();
   } else if (isNewSecretPage()) {
     await handleNewSecretPage();
+  } else if (isEditSecretPage()) {
+    await handleEditSecretPage();
   }
 }
 
 async function handleListPage(): Promise<void> {
-  // If an upload is in progress, continue — navigate to /new for the next secret
-  const queue = await sessionGet<UploadQueue>('envseeder_queue');
-  if (queue && queue.currentIndex < queue.secrets.length) {
-    await sleep(300);
-    window.location.href = `https://github.com/${queue.repo}/settings/secrets/actions/new`;
+  // 1. Delete queue takes priority over upload queue
+  const deleteQueue = await sessionGet<DeleteQueue>('envseeder_delete_queue');
+  if (deleteQueue && deleteQueue.names.length > 0) {
+    await handleDeleteQueue(deleteQueue);
     return;
   }
 
-  // No active queue — inject the bulk upload button
+  // 2. Upload queue — navigate to the correct form page for the next secret
+  const queue = await sessionGet<UploadQueue>('envseeder_queue');
+  if (queue && queue.currentIndex < queue.secrets.length) {
+    await sleep(300);
+    const secret = queue.secrets[queue.currentIndex];
+    const shouldEdit = queue.overwrite && queue.existingKeys?.includes(secret.key);
+    window.location.href = shouldEdit
+      ? `https://github.com/${queue.repo}/settings/secrets/actions/${encodeURIComponent(secret.key)}/edit`
+      : `https://github.com/${queue.repo}/settings/secrets/actions/new`;
+    return;
+  }
+
+  // 3. No active queue — inject the FAB
   injectBulkUploadButton();
 
-  // Show completion banner if an upload just finished
+  // 4. Show upload completion banner if one just finished
   const progress = await sessionGet<UploadProgress>('envseeder_progress');
   if (progress?.status === 'done') {
     showCompletionBanner(progress);
@@ -54,10 +70,30 @@ async function handleListPage(): Promise<void> {
   }
 }
 
+async function handleDeleteQueue(queue: DeleteQueue): Promise<void> {
+  const name = queue.names[0];
+  const ok = await deleteSecretFromList(name);
+
+  const updatedQueue: DeleteQueue = {
+    ...queue,
+    names: queue.names.slice(1),
+    deletedCount: queue.deletedCount + (ok ? 1 : 0),
+  };
+
+  if (updatedQueue.names.length === 0) {
+    await sessionRemove('envseeder_delete_queue');
+    showDeletionBanner(updatedQueue.deletedCount, queue.names.length + queue.deletedCount);
+    injectBulkUploadButton();
+  } else {
+    await sessionSet({ envseeder_delete_queue: updatedQueue });
+    await sleep(600); // wait for GitHub to update the DOM after deletion
+    scheduleInit();
+  }
+}
+
 async function handleNewSecretPage(): Promise<void> {
   const queue = await sessionGet<UploadQueue>('envseeder_queue');
 
-  // FIX 2: queue finished but we're still on /new — go back to list
   if (!queue || queue.currentIndex >= queue.secrets.length) {
     if (queue) {
       await sleep(200);
@@ -68,8 +104,8 @@ async function handleNewSecretPage(): Promise<void> {
 
   await sleep(600); // wait for GitHub's React form to fully mount
 
-  // FIX 1: detect "already exists" error from the PREVIOUS submission
-  // GitHub stays on /new when a secret is duplicate, showing a flash error
+  // Detect "already exists" error from the PREVIOUS submission
+  // (safety net — in skip mode these are pre-filtered, but can still happen)
   const flashError = document.querySelector<HTMLElement>(
     '.flash-error, [data-flash-error], .flash.flash-error'
   );
@@ -97,7 +133,35 @@ async function handleNewSecretPage(): Promise<void> {
     return;
   }
 
-  // Advance queue
+  await advanceQueue(queue);
+}
+
+async function handleEditSecretPage(): Promise<void> {
+  const queue = await sessionGet<UploadQueue>('envseeder_queue');
+
+  if (!queue || queue.currentIndex >= queue.secrets.length) {
+    if (queue) {
+      await sleep(200);
+      window.location.href = `https://github.com/${queue.repo}/settings/secrets/actions`;
+    }
+    return;
+  }
+
+  await sleep(600);
+
+  const secret = queue.secrets[queue.currentIndex];
+  showProgressBanner(queue.currentIndex + 1, queue.secrets.length, secret.key, true);
+
+  const ok = await fillAndSubmitEdit(secret.value);
+  if (!ok) {
+    await updateProgress(queue, 'failed');
+    return;
+  }
+
+  await advanceQueue(queue);
+}
+
+async function advanceQueue(queue: UploadQueue): Promise<void> {
   const updatedQueue: UploadQueue = { ...queue, currentIndex: queue.currentIndex + 1 };
   const existingProgress = await sessionGet<UploadProgress>('envseeder_progress');
 
@@ -122,10 +186,9 @@ async function handleNewSecretPage(): Promise<void> {
     await sessionSet({ envseeder_queue: updatedQueue, envseeder_progress: progress });
 
     // GitHub sometimes updates existing secrets via AJAX without navigating away.
-    // In that case turbo events never fire and the process stalls on /new.
-    // Wait briefly, then check — if still on /new, manually continue.
+    // If still on the same form page after 1s, manually continue.
     await sleep(1000);
-    if (isNewSecretPage()) {
+    if (isNewSecretPage() || isEditSecretPage()) {
       scheduleInit();
     }
   }
@@ -155,13 +218,17 @@ async function updateProgress(queue: UploadQueue, result: 'failed' | 'skipped'):
   await sessionSet({ envseeder_progress: progress });
 }
 
+// ─── SVG icon constants ────────────────────────────────────────────────────
+
 const SVG_LEAF = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3fb950" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:4px"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`;
 const SVG_CHECK = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:3px"><polyline points="20 6 9 17 4 12"/></svg>`;
 const SVG_SKIP = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:3px"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>`;
 const SVG_X = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:3px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+const SVG_TRASH = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:3px"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
 
-function showProgressBanner(current: number, total: number, key: string): void {
-  // Remove previous banner if any
+// ─── Banners ───────────────────────────────────────────────────────────────
+
+function showProgressBanner(current: number, total: number, key: string, isEdit = false): void {
   document.getElementById('envseeder-progress-banner')?.remove();
 
   const banner = document.createElement('div');
@@ -173,9 +240,9 @@ function showProgressBanner(current: number, total: number, key: string): void {
     zIndex: '99999',
     padding: '12px 16px',
     background: '#161b22',
-    border: '1px solid #1f6feb',
+    border: `1px solid ${isEdit ? '#d29922' : '#1f6feb'}`,
     borderRadius: '8px',
-    color: '#58a6ff',
+    color: isEdit ? '#e3b341' : '#58a6ff',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     fontSize: '13px',
     boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
@@ -185,7 +252,8 @@ function showProgressBanner(current: number, total: number, key: string): void {
   });
   banner.innerHTML = `
     <div style="display:flex;align-items:center;gap:6px;font-weight:600">
-      ${SVG_LEAF}<span>EnvSeeder</span><span style="color:#8b949e;font-weight:400">— uploading ${current}/${total}</span>
+      ${SVG_LEAF}<span>EnvSeeder</span>
+      <span style="color:#8b949e;font-weight:400">— ${isEdit ? 'overwriting' : 'uploading'} ${current}/${total}</span>
     </div>
     <div style="color:#8b949e;font-family:monospace;font-size:12px;padding-left:20px">${key}</div>
   `;
@@ -232,7 +300,35 @@ function showCompletionBanner(progress: UploadProgress): void {
   setTimeout(() => banner.remove(), 10_000);
 }
 
-// FIX 3: debounce all event sources to prevent double-processing
+function showDeletionBanner(deleted: number, total: number): void {
+  const banner = document.createElement('div');
+  Object.assign(banner.style, {
+    padding: '12px 16px',
+    margin: '12px 0',
+    borderRadius: '8px',
+    border: '1px solid #238636',
+    background: '#0b2a0f',
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    fontSize: '13px',
+  });
+
+  const missed = total - deleted;
+  banner.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span style="display:flex;align-items:center;gap:5px;font-weight:600;color:#c9d1d9">${SVG_LEAF}EnvSeeder</span>
+      <span style="color:#3fb950">${SVG_TRASH}${deleted} secret${deleted !== 1 ? 's' : ''} deleted</span>
+      ${missed > 0 ? `<span style="color:#f85149">${SVG_X}${missed} failed</span>` : ''}
+    </div>
+  `;
+
+  const container = document.querySelector('.js-secrets-list, main, [data-hpc]');
+  (container ?? document.body).insertAdjacentElement('afterbegin', banner);
+  setTimeout(() => banner.remove(), 8_000);
+}
+
+// ─── Event listeners ───────────────────────────────────────────────────────
+
+// Debounce all event sources to prevent double-processing
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', scheduleInit);
 } else {
@@ -241,3 +337,6 @@ if (document.readyState === 'loading') {
 
 document.addEventListener('turbo:load', scheduleInit);
 document.addEventListener('turbo:render', scheduleInit);
+
+// Triggered by injector when a delete-all or upload is queued while already on the list page
+document.addEventListener('envseeder:start', scheduleInit);
