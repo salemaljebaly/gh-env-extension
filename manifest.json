@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "EnvSeeder — GitHub Secrets Uploader",
+  "version": "1.0.0",
+  "description": "Bulk upload your .env file to GitHub Actions Secrets in one click. No CLI required.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png"
+    }
+  },
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://github.com/*/settings/secrets/actions",
+        "https://github.com/*/settings/secrets/actions/new",
+        "https://github.com/*/settings/environments/*/edit"
+      ],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://github.com/*"
+  ]
+}

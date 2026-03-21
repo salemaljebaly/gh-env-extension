@@ -1,0 +1,6 @@
+/* Minimal reset for injected elements — prevents GitHub's CSS from bleeding in */
+#envseeder-panel *,
+#envseeder-panel *::before,
+#envseeder-panel *::after {
+  box-sizing: border-box;
+}
