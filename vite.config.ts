@@ -48,7 +48,7 @@ function copyStaticFiles() {
         }
       }
 
-      console.log(`[EnvSeeder] Static files copied to ${distDir}/`);
+      console.log(`[SecretDrop] Static files copied to ${distDir}/`);
     },
   };
 }
@@ -75,7 +75,7 @@ export default defineConfig({
         entryFileNames: `${entry}.js`,
         format: 'iife',
         inlineDynamicImports: true,
-        name: isPopup ? 'EnvSeederPopup' : undefined,
+        name: isPopup ? 'SecretDropPopup' : undefined,
       },
     },
   },

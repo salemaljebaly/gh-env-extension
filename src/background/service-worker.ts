@@ -9,7 +9,7 @@
 import type { Message, UploadQueue, UploadProgress, TabInfo } from '@/types';
 
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('[EnvSeeder] Extension installed');
+  console.log('[SecretDrop] Extension installed');
 });
 
 chrome.runtime.onMessage.addListener(
@@ -22,21 +22,21 @@ chrome.runtime.onMessage.addListener(
 async function handleMessage(message: Message): Promise<unknown> {
   switch (message.type) {
     case 'GET_QUEUE': {
-      const data = await chrome.storage.session.get('envseeder_queue') as {
-        envseeder_queue?: UploadQueue;
+      const data = await chrome.storage.session.get('secretdrop_queue') as {
+        secretdrop_queue?: UploadQueue;
       };
-      return data.envseeder_queue ?? null;
+      return data.secretdrop_queue ?? null;
     }
 
     case 'GET_PROGRESS': {
-      const data = await chrome.storage.session.get('envseeder_progress') as {
-        envseeder_progress?: UploadProgress;
+      const data = await chrome.storage.session.get('secretdrop_progress') as {
+        secretdrop_progress?: UploadProgress;
       };
-      return data.envseeder_progress ?? null;
+      return data.secretdrop_progress ?? null;
     }
 
     case 'CLEAR_QUEUE': {
-      await chrome.storage.session.remove(['envseeder_queue', 'envseeder_progress']);
+      await chrome.storage.session.remove(['secretdrop_queue', 'secretdrop_progress']);
       return { success: true };
     }
 

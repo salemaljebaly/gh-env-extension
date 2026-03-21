@@ -1,8 +1,8 @@
 {
-  "name": "gh-env-extension",
+  "name": "secretdrop",
   "version": "1.0.0",
   "private": true,
-  "description": "Bulk upload .env secrets to GitHub Actions — no CLI required",
+  "description": "SecretDrop — bulk upload .env secrets to GitHub Actions in one click",
   "type": "module",
   "scripts": {
     "build": "pnpm build:content && pnpm build:sw && pnpm build:popup",

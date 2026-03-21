@@ -79,7 +79,7 @@ export default function App() {
       <div style={{ padding: '14px 16px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
         <IconLeaf />
         <div>
-          <div style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.3 }}>EnvSeeder</div>
+          <div style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.3 }}>SecretDrop</div>
           <div style={{ color: C.muted, fontSize: 11, lineHeight: 1.3 }}>GitHub Secrets Uploader</div>
         </div>
       </div>

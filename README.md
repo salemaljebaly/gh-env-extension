@@ -1,8 +1,15 @@
-# EnvSeeder — GitHub Secrets Uploader
+<p align="center">
+  <img src="src/assets/banner.svg" alt="SecretDrop" width="900"/>
+</p>
 
-Chrome extension to bulk-upload `.env` files to GitHub Actions Secrets in one click — no CLI, no API token required.
+<p align="center">
+  Chrome extension to bulk-upload <code>.env</code> files to GitHub Actions Secrets in one click —<br/>
+  no CLI, no API token, no setup required.
+</p>
 
-> CLI version: [gh-secrets-uploader](https://github.com/salemaljebaly/gh-secrets-uploader)
+<p align="center">
+  <a href="https://github.com/salemaljebaly/EnvSeeder">CLI version: EnvSeeder</a>
+</p>
 
 ---
 
@@ -12,6 +19,10 @@ Chrome extension to bulk-upload `.env` files to GitHub Actions Secrets in one cl
 2. Click the **Bulk Upload .env** button (bottom-right corner)
 3. Drop your `.env` file or paste the contents
 4. Review the masked preview, then click **Upload All**
+
+<p align="center">
+  <img src="src/assets/screenshot.png" alt="SecretDrop panel screenshot" width="480"/>
+</p>
 
 ---
 
@@ -27,7 +38,7 @@ MIIEowIBAAKCAQEA...
 
 - Keys auto-converted to `UPPERCASE`
 - `GITHUB_` keys are skipped (reserved by GitHub)
-- Existing secrets are skipped (not overwritten)
+- Existing secrets are skipped by default — or choose **Overwrite**
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "EnvSeeder — GitHub Secrets Uploader",
+  "name": "SecretDrop — GitHub Secrets Uploader",
   "version": "1.0.0",
   "description": "Bulk upload your .env file to GitHub Actions Secrets in one click. No CLI required.",
   "icons": {

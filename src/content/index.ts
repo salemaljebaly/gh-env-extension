@@ -40,14 +40,14 @@ async function init(): Promise<void> {
 
 async function handleListPage(): Promise<void> {
   // 1. Delete queue takes priority over upload queue
-  const deleteQueue = await sessionGet<DeleteQueue>('envseeder_delete_queue');
+  const deleteQueue = await sessionGet<DeleteQueue>('secretdrop_delete_queue');
   if (deleteQueue && deleteQueue.names.length > 0) {
     await handleDeleteQueue(deleteQueue);
     return;
   }
 
   // 2. Upload queue — navigate to the correct form page for the next secret
-  const queue = await sessionGet<UploadQueue>('envseeder_queue');
+  const queue = await sessionGet<UploadQueue>('secretdrop_queue');
   if (queue && queue.currentIndex < queue.secrets.length) {
     await sleep(300);
     const secret = queue.secrets[queue.currentIndex];
@@ -62,11 +62,11 @@ async function handleListPage(): Promise<void> {
   injectBulkUploadButton();
 
   // 4. Show upload completion banner if one just finished
-  const progress = await sessionGet<UploadProgress>('envseeder_progress');
+  const progress = await sessionGet<UploadProgress>('secretdrop_progress');
   if (progress?.status === 'done') {
     showCompletionBanner(progress);
-    await sessionRemove('envseeder_progress');
-    await sessionRemove('envseeder_queue');
+    await sessionRemove('secretdrop_progress');
+    await sessionRemove('secretdrop_queue');
   }
 }
 
@@ -81,18 +81,18 @@ async function handleDeleteQueue(queue: DeleteQueue): Promise<void> {
   };
 
   if (updatedQueue.names.length === 0) {
-    await sessionRemove('envseeder_delete_queue');
+    await sessionRemove('secretdrop_delete_queue');
     showDeletionBanner(updatedQueue.deletedCount, queue.names.length + queue.deletedCount);
     injectBulkUploadButton();
   } else {
-    await sessionSet({ envseeder_delete_queue: updatedQueue });
-    await sleep(600); // wait for GitHub to update the DOM after deletion
+    await sessionSet({ secretdrop_delete_queue: updatedQueue });
+    await sleep(1000); // wait for GitHub to update the DOM after deletion
     scheduleInit();
   }
 }
 
 async function handleNewSecretPage(): Promise<void> {
-  const queue = await sessionGet<UploadQueue>('envseeder_queue');
+  const queue = await sessionGet<UploadQueue>('secretdrop_queue');
 
   if (!queue || queue.currentIndex >= queue.secrets.length) {
     if (queue) {
@@ -112,14 +112,14 @@ async function handleNewSecretPage(): Promise<void> {
   if (flashError && queue.currentIndex > 0) {
     const text = flashError.textContent?.toLowerCase() ?? '';
     if (text.includes('already') || text.includes('taken') || text.includes('exist')) {
-      console.log('[EnvSeeder] Previous secret already exists — marking as skipped');
-      const prog = await sessionGet<UploadProgress>('envseeder_progress');
+      console.log('[SecretDrop] Previous secret already exists — marking as skipped');
+      const prog = await sessionGet<UploadProgress>('secretdrop_progress');
       if (prog && prog.succeeded > 0) {
         prog.succeeded -= 1;
         prog.skipped = (prog.skipped ?? 0) + 1;
         const prevSecret = queue.secrets[queue.currentIndex - 1];
         if (prevSecret) prog.skippedKeys = [...(prog.skippedKeys ?? []), prevSecret.key];
-        await sessionSet({ envseeder_progress: prog });
+        await sessionSet({ secretdrop_progress: prog });
       }
     }
   }
@@ -137,7 +137,7 @@ async function handleNewSecretPage(): Promise<void> {
 }
 
 async function handleEditSecretPage(): Promise<void> {
-  const queue = await sessionGet<UploadQueue>('envseeder_queue');
+  const queue = await sessionGet<UploadQueue>('secretdrop_queue');
 
   if (!queue || queue.currentIndex >= queue.secrets.length) {
     if (queue) {
@@ -163,7 +163,7 @@ async function handleEditSecretPage(): Promise<void> {
 
 async function advanceQueue(queue: UploadQueue): Promise<void> {
   const updatedQueue: UploadQueue = { ...queue, currentIndex: queue.currentIndex + 1 };
-  const existingProgress = await sessionGet<UploadProgress>('envseeder_progress');
+  const existingProgress = await sessionGet<UploadProgress>('secretdrop_progress');
 
   const progress: UploadProgress = existingProgress ?? {
     total: queue.secrets.length,
@@ -179,23 +179,25 @@ async function advanceQueue(queue: UploadQueue): Promise<void> {
 
   if (updatedQueue.currentIndex >= queue.secrets.length) {
     progress.status = 'done';
-    await sessionSet({ envseeder_queue: updatedQueue, envseeder_progress: progress });
+    await sessionSet({ secretdrop_queue: updatedQueue, secretdrop_progress: progress });
     await sleep(300);
     window.location.href = `https://github.com/${queue.repo}/settings/secrets/actions`;
   } else {
-    await sessionSet({ envseeder_queue: updatedQueue, envseeder_progress: progress });
+    await sessionSet({ secretdrop_queue: updatedQueue, secretdrop_progress: progress });
 
     // GitHub sometimes updates existing secrets via AJAX without navigating away.
-    // If still on the same form page after 1s, manually continue.
+    // Only call scheduleInit if the URL hasn't changed — if turbo already navigated,
+    // turbo:load/render will fire scheduleInit and we must not double-process.
+    const urlBeforeWait = window.location.href;
     await sleep(1000);
-    if (isNewSecretPage() || isEditSecretPage()) {
+    if (window.location.href === urlBeforeWait && (isNewSecretPage() || isEditSecretPage())) {
       scheduleInit();
     }
   }
 }
 
 async function updateProgress(queue: UploadQueue, result: 'failed' | 'skipped'): Promise<void> {
-  const existing = await sessionGet<UploadProgress>('envseeder_progress');
+  const existing = await sessionGet<UploadProgress>('secretdrop_progress');
   const progress: UploadProgress = existing ?? {
     total: queue.secrets.length,
     succeeded: 0,
@@ -215,7 +217,7 @@ async function updateProgress(queue: UploadQueue, result: 'failed' | 'skipped'):
     if (secret) progress.skippedKeys.push(secret.key);
   }
 
-  await sessionSet({ envseeder_progress: progress });
+  await sessionSet({ secretdrop_progress: progress });
 }
 
 // ─── SVG icon constants ────────────────────────────────────────────────────
@@ -229,10 +231,10 @@ const SVG_TRASH = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" s
 // ─── Banners ───────────────────────────────────────────────────────────────
 
 function showProgressBanner(current: number, total: number, key: string, isEdit = false): void {
-  document.getElementById('envseeder-progress-banner')?.remove();
+  document.getElementById('secretdrop-progress-banner')?.remove();
 
   const banner = document.createElement('div');
-  banner.id = 'envseeder-progress-banner';
+  banner.id = 'secretdrop-progress-banner';
   Object.assign(banner.style, {
     position: 'fixed',
     top: '16px',
@@ -252,7 +254,7 @@ function showProgressBanner(current: number, total: number, key: string, isEdit 
   });
   banner.innerHTML = `
     <div style="display:flex;align-items:center;gap:6px;font-weight:600">
-      ${SVG_LEAF}<span>EnvSeeder</span>
+      ${SVG_LEAF}<span>SecretDrop</span>
       <span style="color:#8b949e;font-weight:400">— ${isEdit ? 'overwriting' : 'uploading'} ${current}/${total}</span>
     </div>
     <div style="color:#8b949e;font-family:monospace;font-size:12px;padding-left:20px">${key}</div>
@@ -283,7 +285,7 @@ function showCompletionBanner(progress: UploadProgress): void {
 
   banner.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span style="display:flex;align-items:center;gap:5px;font-weight:600;color:#c9d1d9">${SVG_LEAF}EnvSeeder</span>
+      <span style="display:flex;align-items:center;gap:5px;font-weight:600;color:#c9d1d9">${SVG_LEAF}SecretDrop</span>
       ${parts.join('<span style="color:#30363d">·</span>')}
     </div>
   `;
@@ -315,7 +317,7 @@ function showDeletionBanner(deleted: number, total: number): void {
   const missed = total - deleted;
   banner.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span style="display:flex;align-items:center;gap:5px;font-weight:600;color:#c9d1d9">${SVG_LEAF}EnvSeeder</span>
+      <span style="display:flex;align-items:center;gap:5px;font-weight:600;color:#c9d1d9">${SVG_LEAF}SecretDrop</span>
       <span style="color:#3fb950">${SVG_TRASH}${deleted} secret${deleted !== 1 ? 's' : ''} deleted</span>
       ${missed > 0 ? `<span style="color:#f85149">${SVG_X}${missed} failed</span>` : ''}
     </div>
@@ -339,4 +341,4 @@ document.addEventListener('turbo:load', scheduleInit);
 document.addEventListener('turbo:render', scheduleInit);
 
 // Triggered by injector when a delete-all or upload is queued while already on the list page
-document.addEventListener('envseeder:start', scheduleInit);
+document.addEventListener('secretdrop:start', scheduleInit);

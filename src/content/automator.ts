@@ -38,7 +38,7 @@ export async function fillAndSubmit(key: string, value: string): Promise<boolean
   const valueTextarea = queryElement<HTMLTextAreaElement>(SELECTORS.secretValueTextarea);
 
   if (!nameInput || !valueTextarea) {
-    console.log('[EnvSeeder] form fields not found', { nameInput, valueTextarea });
+    console.log('[SecretDrop] form fields not found', { nameInput, valueTextarea });
     return false;
   }
 
@@ -60,7 +60,7 @@ export async function fillAndSubmit(key: string, value: string): Promise<boolean
 export async function fillAndSubmitEdit(value: string): Promise<boolean> {
   const valueTextarea = queryElement<HTMLTextAreaElement>(SELECTORS.secretValueTextarea);
   if (!valueTextarea) {
-    console.log('[EnvSeeder] Value textarea not found on edit page');
+    console.log('[SecretDrop] Value textarea not found on edit page');
     return false;
   }
 
@@ -79,11 +79,11 @@ export async function fillAndSubmitEdit(value: string): Promise<boolean> {
   if (saveBtn) {
     saveBtn.removeAttribute('disabled');
     saveBtn.click();
-    console.log('[EnvSeeder] Edit form submitted:', saveBtn.textContent?.trim());
+    console.log('[SecretDrop] Edit form submitted:', saveBtn.textContent?.trim());
     return true;
   }
 
-  console.log('[EnvSeeder] No save/update button found on edit page');
+  console.log('[SecretDrop] No save/update button found on edit page');
   return false;
 }
 
@@ -97,7 +97,7 @@ export async function deleteSecretFromList(name: string): Promise<boolean> {
     `code[data-testid="${CSS.escape(name)}-name"]`
   );
   if (!codeEl) {
-    console.log(`[EnvSeeder] Secret "${name}" not found in DOM`);
+    console.log(`[SecretDrop] Secret "${name}" not found in DOM`);
     return false;
   }
 
@@ -111,7 +111,7 @@ export async function deleteSecretFromList(name: string): Promise<boolean> {
     container = container.parentElement;
   }
 
-  console.log(`[EnvSeeder] No delete button found for "${name}"`);
+  console.log(`[SecretDrop] No delete button found for "${name}"`);
   return false;
 }
 
@@ -135,12 +135,16 @@ async function waitAndConfirmDialog(): Promise<boolean> {
     if (confirmBtn) {
       await sleep(100);
       confirmBtn.click();
-      await sleep(400);
-      return true;
+      // Wait for the dialog to actually close rather than a fixed timeout
+      for (let j = 0; j < 30; j++) {
+        await sleep(200);
+        if (!document.querySelector('[data-testid="confirm-delete-button"]')) return true;
+      }
+      return true; // dialog timed out — assume success
     }
     await sleep(100);
   }
-  console.log('[EnvSeeder] Confirmation dialog did not appear');
+  console.log('[SecretDrop] Confirmation dialog did not appear');
   return false;
 }
 
@@ -156,13 +160,13 @@ function trySubmit(nameInput: HTMLElement): boolean {
     if (addBtn) {
       addBtn.removeAttribute('disabled');
       addBtn.click();
-      console.log('[EnvSeeder] submitted via button click inside form:', addBtn.textContent?.trim());
+      console.log('[SecretDrop] submitted via button click inside form:', addBtn.textContent?.trim());
       return true;
     }
 
     try {
       form.requestSubmit();
-      console.log('[EnvSeeder] submitted via form.requestSubmit()');
+      console.log('[SecretDrop] submitted via form.requestSubmit()');
       return true;
     } catch {
       // fall through
@@ -174,10 +178,10 @@ function trySubmit(nameInput: HTMLElement): boolean {
   if (addBtn) {
     addBtn.removeAttribute('disabled');
     addBtn.click();
-    console.log('[EnvSeeder] submitted via page-wide button text match');
+    console.log('[SecretDrop] submitted via page-wide button text match');
     return true;
   }
 
-  console.log('[EnvSeeder] no submit method worked');
+  console.log('[SecretDrop] no submit method worked');
   return false;
 }
