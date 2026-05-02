@@ -1,0 +1,128 @@
+name: Build Chrome Extension
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "manifest.json"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/build-extension.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "manifest.json"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/build-extension.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+
+      - name: Build extension
+        run: pnpm build
+
+      - name: Verify build output
+        run: |
+          test -f dist/content.js
+          test -f dist/service-worker.js
+          test -f dist/popup.js
+          test -f dist/manifest.json
+
+      - name: Upload extension artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: secretdrop-extension-${{ github.sha }}
+          path: dist/
+          retention-days: 30
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run tests
+        run: pnpm test
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version from manifest
+        id: version
+        run: |
+          VERSION=$(jq -r '.version' manifest.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: secretdrop-extension-${{ github.sha }}
+          path: dist/
+
+      - name: Package extension zip
+        run: cd dist && zip -r ../secretdrop-v${{ steps.version.outputs.version }}.zip .
+
+      - name: Create release
+        run: |
+          TAG="v${{ steps.version.outputs.version }}"
+          if gh release view "$TAG" &>/dev/null; then
+            echo "Release $TAG already exists — updating asset"
+            gh release delete-asset "$TAG" "secretdrop-${TAG}.zip" --yes 2>/dev/null || true
+            gh release upload "$TAG" "secretdrop-${TAG}.zip"
+          else
+            gh release create "$TAG" \
+              --title "SecretDrop $TAG" \
+              --generate-notes \
+              "secretdrop-${TAG}.zip"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

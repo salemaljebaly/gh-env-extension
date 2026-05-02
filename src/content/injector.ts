@@ -191,19 +191,16 @@ function renderPanel(fab: HTMLElement): void {
   }
 }
 
-let _pendingSecrets: EnvSecret[] = [];
 let _existingKeys: string[] = [];
 let _overwrite = false;
 
 async function handleFileSelected(file: File): Promise<void> {
   const result = await parseEnvFile(file);
-  _pendingSecrets = result.secrets;
   showPreview(result.secrets, result.skipped.length);
 }
 
 function handleParsedContent(content: string): void {
   const result = parseEnvContent(content);
-  _pendingSecrets = result.secrets;
   showPreview(result.secrets, result.skipped.length);
 }
 
